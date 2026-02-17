@@ -3,7 +3,7 @@ const clients = new Map()
 export default {
   async fetch(request) {
     if (request.headers.get("Upgrade") !== "websocket") {
-      return new Response("Asteroids relay online")
+      return new Response("Asteroids Relay Ready")
     }
 
     const pair = new WebSocketPair()
@@ -41,9 +41,9 @@ function handleConnection(ws) {
 function broadcast() {
   const states = []
 
-  for (const [id, client] of clients.entries()) {
+  for (const client of clients.values()) {
     if (client.state) {
-      states.push({ id, ...client.state })
+      states.push(client.state) // IMPORTANT CHANGE
     }
   }
 
