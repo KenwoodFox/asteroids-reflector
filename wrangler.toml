@@ -9,4 +9,4 @@ script_name = "asteroids-reflector"
 
 [[migrations]]
 tag = "v1"
-new_classes = ["GameRoom"]
+new_sqlite_classes = ["GameRoom"]
