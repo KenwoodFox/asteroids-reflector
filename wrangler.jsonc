@@ -1,5 +1,20 @@
 {
   "name": "asteroids-reflector",
   "main": "src/index.js",
-  "compatibility_date": "2026-02-17"
+  "compatibility_date": "2026-02-17",
+  "durable_objects": {
+    "bindings": [
+      {
+        "name": "GAME_ROOM",
+        "class_name": "GameRoom",
+        "script_name": "asteroids-reflector"
+      }
+    ]
+  },
+  "migrations": [
+    {
+      "tag": "v1",
+      "new_classes": ["GameRoom"]
+    }
+  ]
 }
