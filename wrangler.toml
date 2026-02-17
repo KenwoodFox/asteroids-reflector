@@ -25,3 +25,7 @@ invocation_logs = true
 enabled = false
 persist = true
 head_sampling_rate = 1
+
+[vars]
+ALLOWED_ORIGINS = "https://team-thermocline.github.io"
+MAX_PLAYERS = "40"

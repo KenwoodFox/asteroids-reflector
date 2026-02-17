@@ -4,11 +4,22 @@ export class GameRoom {
     this.state = state
     this.env = env
     this.clients = new Map()
+    this.MAX_PLAYERS = parseInt(env.MAX_PLAYERS || "40", 10)
   }
 
   async fetch(request) {
     if (request.headers.get("Upgrade") !== "websocket") {
       return new Response("Asteroids Relay Ready", { status: 426 })
+    }
+
+    // Limit number of players on CF side, just in case
+    if (this.clients.size >= this.MAX_PLAYERS) {
+      return new Response("Server full (max " + this.MAX_PLAYERS + " players)", { 
+        status: 503,
+        headers: {
+          "Retry-After": "10"
+        }
+      })
     }
 
     const pair = new WebSocketPair()
@@ -64,7 +75,30 @@ export class GameRoom {
 // Main worker - routes all WebSocket connections to the same Durable Object
 export default {
   async fetch(request, env) {
-    if (request.headers.get("Upgrade") !== "websocket") {
+    // Verify origin at Cloudflare Worker level before processing
+    const origin = request.headers.get("Origin")
+    const allowedOrigins = env.ALLOWED_ORIGINS 
+      ? env.ALLOWED_ORIGINS.split(",").map(o => o.trim())
+      : ["https://team-thermocline.github.io"]
+    
+    if (request.headers.get("Upgrade") === "websocket") {
+      // I think its safe to exolude and put these here, dev is fine, otherwise only the actual whitelisted origin
+      const isAllowed = origin && (
+        allowedOrigins.includes(origin) ||
+        origin.startsWith("http://localhost") ||
+        origin.startsWith("http://127.0.0.1")
+      )
+      
+      if (!isAllowed) {
+        return new Response("Forbidden: Origin not allowed", { 
+          status: 403,
+          headers: {
+            "Access-Control-Allow-Origin": allowedOrigins[0] || "*"
+          }
+        })
+      }
+    } else {
+      // For non-WebSocket requests, return ready status
       return new Response("Asteroids Relay Ready")
     }
 
