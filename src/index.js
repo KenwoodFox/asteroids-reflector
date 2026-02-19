@@ -5,6 +5,8 @@ export class GameRoom {
     this.env = env
     this.clients = new Map()
     this.MAX_PLAYERS = parseInt(env.MAX_PLAYERS || "40", 10)
+    this.STALE_TIMEOUT = 60000 // 1 minute in milliseconds
+    this.lastCleanup = Date.now()
   }
 
   async fetch(request) {
@@ -35,14 +37,23 @@ export class GameRoom {
 
   handleConnection(ws) {
     const id = crypto.randomUUID()
+    const now = Date.now()
 
-    this.clients.set(id, { ws, state: null })
+    this.clients.set(id, { 
+      ws, 
+      state: null, 
+      lastUpdate: now 
+    })
     ws.accept()
 
     ws.addEventListener("message", event => {
       try {
         const data = JSON.parse(event.data)
-        this.clients.get(id).state = data
+        const client = this.clients.get(id)
+        if (client) {
+          client.state = data
+          client.lastUpdate = Date.now()
+        }
         this.broadcast()
       } catch {}
     })
@@ -51,12 +62,47 @@ export class GameRoom {
       this.clients.delete(id)
       this.broadcast()
     })
+
+    ws.addEventListener("error", () => {
+      // Remove client on error
+      this.clients.delete(id)
+      this.broadcast()
+    })
+  }
+
+  cleanupStaleClients() {
+    const now = Date.now()
+    let cleaned = false
+
+    for (const [id, client] of this.clients.entries()) {
+      // Remove clients that haven't updated in over 1 minute
+      if (now - client.lastUpdate > this.STALE_TIMEOUT) {
+        try {
+          // Try to close the WebSocket if it's still open
+          if (client.ws && client.ws.readyState === 1) {
+            client.ws.close(1000, "Stale connection")
+          }
+        } catch {}
+        this.clients.delete(id)
+        cleaned = true
+      }
+    }
+
+    return cleaned
   }
 
   broadcast() {
-    const states = []
+    // Clean up stale clients periodically (every 10 seconds)
+    const now = Date.now()
+    if (now - this.lastCleanup > 10000) {
+      this.cleanupStaleClients()
+      this.lastCleanup = now
+    }
 
-    for (const client of this.clients.values()) {
+    const states = []
+    const clientsToRemove = []
+
+    for (const [id, client] of this.clients.entries()) {
       if (client.state) {
         states.push(client.state)
       }
@@ -64,10 +110,24 @@ export class GameRoom {
 
     const payload = JSON.stringify(states)
 
-    for (const client of this.clients.values()) {
+    for (const [id, client] of this.clients.entries()) {
       try {
-        client.ws.send(payload)
-      } catch {}
+        // Only send to clients with open connections
+        if (client.ws && client.ws.readyState === 1) {
+          client.ws.send(payload)
+        } else {
+          // Mark clients with closed connections for removal
+          clientsToRemove.push(id)
+        }
+      } catch (error) {
+        // Mark clients that error on send for removal
+        clientsToRemove.push(id)
+      }
+    }
+
+    // Remove closed/errored clients
+    for (const id of clientsToRemove) {
+      this.clients.delete(id)
     }
   }
 }
